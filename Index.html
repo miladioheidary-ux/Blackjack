@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Blackjack</title>
+<style>
+  body { font-family: sans-serif; background: #0b6b3a; color: #fff; text-align: center; margin: 0; padding: 16px; }
+  h1 { margin: 8px 0; }
+  .hand { min-height: 90px; margin: 8px 0; }
+  .card { display: inline-block; background: #fff; color: #000; border-radius: 8px; padding: 10px 12px; margin: 4px; font-size: 22px; min-width: 34px; }
+  .card.red { color: #c00; }
+  .card.back { background: #234; color: #234; }
+  button { font-size: 18px; padding: 12px 20px; margin: 6px; border: 0; border-radius: 8px; }
+  #msg { font-size: 20px; min-height: 28px; margin: 12px 0; }
+  #points { font-size: 18px; }
+</style>
+</head>
+<body>
+<h1>Blackjack</h1>
+<div id="points">Points: 100</div>
+
+<h3>Dealer <span id="dtotal"></span></h3>
+<div class="hand" id="dealer"></div>
+
+<h3>You <span id="ptotal"></span></h3>
+<div class="hand" id="player"></div>
+
+<div id="msg"></div>
+
+<div>
+  <button id="hit">Hit</button>
+  <button id="stand">Stand</button>
+  <button id="again">New round</button>
+</div>
+
+<script>
+const BET = 10;
+const DECKS = 6;
+let points = 100;
+let deck = [], player = [], dealer = [], over = true;
+
+// Secure random integer in [0, max), using the browser's cryptographic generator.
+// It rejects values that would bias the result (rejection sampling).
+function secureRandomInt(max) {
+  const limit = Math.floor(0x100000000 / max) * max;
+  const buf = new Uint32Array(1);
+  let x;
+  do {
+    crypto.getRandomValues(buf);
+    x = buf[0];
+  } while (x >= limit);
+  return x % max;
+}
+
+function newDeck() {
+  const suits = ['♠','♥','♦','♣'];
+  const ranks = ['A','2','3','4','5','6','7','8','9','10','J','Q','K'];
+  const d = [];
+  for (let k = 0; k < DECKS; k++)
+    for (const s of suits) for (const r of ranks) d.push({ r, s });
+  // Fisher-Yates shuffle with secure randomness
+  for (let i = d.length - 1; i > 0; i--) {
+    const j = secureRandomInt(i + 1);
+    [d[i], d[j]] = [d[j], d[i]];
+  }
+  return d;
+}
+
+function value(hand) {
+  let total = 0, aces = 0;
+  for (const c of hand) {
+    if (c.r === 'A') { total += 11; aces++; }
+    else if (['J','Q','K'].includes(c.r)) total += 10;
+    else total += parseInt(c.r);
+  }
+  while (total > 21 && aces > 0) { total -= 10; aces--; }
+  return total;
+}
+
+function cardHtml(c, hidden) {
+  if (hidden) return '<span class="card back">?</span>';
+  const red = c.s === '♥' || c.s === '♦';
+  return '<span class="card ' + (red ? 'red' : '') + '">' + c.r + c.s + '</span>';
+}
+
+function render() {
+  document.getElementById('player').innerHTML = player.map(c => cardHtml(c)).join('');
+  document.getElementById('dealer').innerHTML = dealer.map((c, i) => cardHtml(c, !over && i === 1)).join('');
+  document.getElementById('ptotal').textContent = '(' + value(player) + ')';
+  document.getElementById('dtotal').textContent = over ? '(' + value(dealer) + ')' : '';
+  document.getElementById('points').textContent = 'Points: ' + points;
+  document.getElementById('hit').disabled = over;
+  document.getElementById('stand').disabled = over;
+  document.getElementById('again').disabled = !over;
+}
+
+function finish(text, delta) {
+  over = true;
+  points += delta;
+  document.getElementById('msg').textContent = text;
+  render();
+}
+
+function start() {
+  if (points < BET) { points = 100; }
+  if (deck.length < 52) deck = newDeck();
+  player = [deck.pop(), deck.pop()];
+  dealer = [deck.pop(), deck.pop()];
+  over = false;
+  document.getElementById('msg').textContent = '';
+  if (value(player) === 21) {
+    over = true;
+    if (value(dealer) === 21) finish('Both have blackjack. Push.', 0);
+    else finish('Blackjack! You win.', Math.round(BET * 1.5));
+    return;
+  }
+  render();
+}
+
+function hit() {
+  if (over) return;
+  player.push(deck.pop());
+  if (value(player) > 21) finish('You bust. Dealer wins.', -BET);
+  else render();
+}
+
+function stand() {
+  if (over) return;
+  over = true;
+  while (value(dealer) < 17) dealer.push(deck.pop());
+  const p = value(player), d = value(dealer);
+  if (d > 21) finish('Dealer busts. You win!', BET);
+  else if (p > d) finish('You win!', BET);
+  else if (p < d) finish('Dealer wins.', -BET);
+  else finish('Push.', 0);
+}
+
+document.getElementById('hit').onclick = hit;
+document.getElementById('stand').onclick = stand;
+document.getElementById('again').onclick = start;
+start();
+</script>
+</body>
+</html>
